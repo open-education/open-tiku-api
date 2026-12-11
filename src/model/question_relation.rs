@@ -66,6 +66,7 @@ impl QuestionRelation {
         query_builder.push(" ON CONFLICT (question_id, child_id) DO NOTHING");
 
         query_builder.build().execute(&mut **tx).await?;
+        
         Ok(())
     }
 

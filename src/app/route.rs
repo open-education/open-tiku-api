@@ -21,6 +21,7 @@ pub fn question(cfg: &mut web::ServiceConfig) {
     cfg.service(question::add)
         .service(question::info)
         .service(question::list)
+        .service(question::base)
         .service(question::similar)
         .service(question::delete)
         .service(question::count)

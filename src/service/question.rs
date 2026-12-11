@@ -316,10 +316,26 @@ fn to_list_resp(rows: Vec<Question>, user_map: &HashMap<i64, String>) -> Vec<Que
     list
 }
 
+// 通过变式题主键获取母题详情
+pub async fn base(app_state: &WebAppState, id: i64) -> Result<QuestionInfoResp, AppError> {
+    let db = &app_state.db;
+
+    let base_id = QuestionRelation::find_base_by_similar_id(db, id)
+        .await
+        .map_err(|e| {
+            error!("find question base id: {id} err: {e}");
+            AppError::db_error("查询变式题关联的母题出错")
+        })?
+        .ok_or_else(|| AppError::business_error("该变式题没有关联母题"))?;
+
+    info(app_state, base_id).await
+}
+
 // 变式题题目列表
 pub async fn similar(
     app_state: &WebAppState,
     req: QuestionSimilarListReq,
+    user_info: Option<UserInfo>,
 ) -> Result<QuestionListResp, AppError> {
     let db = &app_state.db;
 
@@ -331,6 +347,10 @@ pub async fn similar(
     let status = if req_source == QuestionPageSource::List {
         Some(QuestionStatus::Published as i16)
     } else {
+        // 非列表页面用户信息必须要登录
+        if user_info.is_none() {
+            return Err(AppError::business_error("非列表页面需要登录方可访问"));
+        }
         req.status
     };
 

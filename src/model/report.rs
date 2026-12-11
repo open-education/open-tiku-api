@@ -9,9 +9,9 @@ pub struct Report {
     pub id: Option<i64>,
     pub report_type: i16,
     pub report_id: i64,
-    pub value: String,
+    pub code: String,
     pub label: String,
-    pub label_desc: String,
+    pub description: String,
     pub content: String,
     pub source_url: String,
     pub file_list: Option<Json<Vec<FileInfo>>>,
@@ -29,8 +29,8 @@ impl Report {
         let id = sqlx::query(
             r"
             INSERT INTO report (
-                id, report_type, report_id, value, label,
-                label_desc, content, source_url, file_list
+                id, report_type, report_id, code, label,
+                description, content, source_url, file_list
             ) VALUES (
                 COALESCE($1, nextval(pg_get_serial_sequence('paper', 'id'))),
                 $2, $3, $4, $5,
@@ -39,9 +39,9 @@ impl Report {
             ON CONFLICT (id) DO UPDATE SET
                 report_type = EXCLUDED.report_type,
                 report_id = EXCLUDED.report_id,
-                value = EXCLUDED.value,
+                code = EXCLUDED.code,
                 label = EXCLUDED.label,
-                label_desc = EXCLUDED.label_desc,
+                description = EXCLUDED.description,
                 content = EXCLUDED.content,
                 source_url = EXCLUDED.source_url,
                 file_list = EXCLUDED.file_list,
@@ -52,9 +52,9 @@ impl Report {
         .bind(req.id)
         .bind(req.report_type)
         .bind(req.report_id)
-        .bind(&req.value)
+        .bind(&req.code)
         .bind(&req.label)
-        .bind(&req.label_desc)
+        .bind(&req.description)
         .bind(&req.content)
         .bind(&req.source_url)
         .bind(Json(req.file_list.as_deref().unwrap_or_default()))

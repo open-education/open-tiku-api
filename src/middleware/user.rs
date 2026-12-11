@@ -126,7 +126,7 @@ impl FromRequest for ClientInfo {
 const PREFIX_LIST: &[&str] = &[
     // 题目
     "/question/info/",
-    "/question/similar",
+    "/question/base/",
     // 导航菜单
     "/textbook/list/",
     // 通过字典
@@ -150,12 +150,15 @@ const PREFIX_LIST: &[&str] = &[
     "/stat/board/",
     // 城市列表
     "/city/list",
+    // 投诉
+    "/report/add",
 ];
 
 // 如果有登录信息时需要解析的白名单, 没有则不需要解析
 const OPTION_PREFIX_LIST: &[&str] = &[
     // 题目
     "/question/list",
+    "/question/similar",
     // 试卷
     "/paper/list",
     // 个性化配置

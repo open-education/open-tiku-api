@@ -14,9 +14,11 @@ pub async fn add(app_state: &WebAppState, req: AddReq) -> Result<i64, AppError> 
     let report_type = ReportType::from_i16(req.report_type)
         .ok_or_else(|| AppError::param_error("投诉来源不受支持"))?;
 
-    if req.report_id >= 0 {
+    if req.report_id <= 0 {
         return Err(AppError::param_error("投诉标识为空"));
     }
+
+    // 后面增加限流控制避免无限制的提交投诉
 
     let db = &app_state.db;
 

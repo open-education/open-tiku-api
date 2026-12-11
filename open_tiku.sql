@@ -3,16 +3,35 @@
 -- 1. 创建教材层级表
 CREATE TABLE IF NOT EXISTS textbook
 (
-    id         SERIAL PRIMARY KEY,
-    path_type  VARCHAR(30)  NOT NULL DEFAULT 'common',             -- 路径类型 common 公共节点 knowledge 考点选题 chapter 章节选题
-    parent_id  INTEGER REFERENCES textbook (id) ON DELETE CASCADE, -- 父级标识, 查询时需要指定 path_depth 控制深度
-    label      VARCHAR(255) NOT NULL,                              -- 名称对应学段科目等
-    key        VARCHAR(120) NOT NULL,                              -- 名称标识
-    path_depth INTEGER,                                            -- 层级深度
-    path       VARCHAR(500) NOT NULL DEFAULT '',                   -- 菜单路径, 记录从根节点到当前节点的父路径, 用 / 分割
-    sort_order INTEGER               DEFAULT 0,                    -- 排序
-    created_at TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP
-);
+    id
+    SERIAL
+    PRIMARY
+    KEY,
+    path_type
+    VARCHAR
+(
+    30
+) NOT NULL DEFAULT 'common', -- 路径类型 common 公共节点 knowledge 考点选题 chapter 章节选题
+    parent_id INTEGER REFERENCES textbook
+(
+    id
+) ON DELETE CASCADE, -- 父级标识, 查询时需要指定 path_depth 控制深度
+    label VARCHAR
+(
+    255
+) NOT NULL, -- 名称对应学段科目等
+    key VARCHAR
+(
+    120
+) NOT NULL, -- 名称标识
+    path_depth INTEGER, -- 层级深度
+    path VARCHAR
+(
+    500
+) NOT NULL DEFAULT '', -- 菜单路径, 记录从根节点到当前节点的父路径, 用 / 分割
+    sort_order INTEGER DEFAULT 0, -- 排序
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    );
 
 -- 唯一索引：父级目录下的名称是唯一的, 跨层级不限制
 CREATE UNIQUE INDEX IF NOT EXISTS uni_idx_parent_label ON textbook (parent_id, label);
@@ -22,24 +41,59 @@ CREATE INDEX IF NOT EXISTS idx_textbook_depth ON textbook (path_depth);
 -- 1.1. 章节小节和知识点关联-只能是一对一绑定
 CREATE TABLE IF NOT EXISTS chapter_knowledge
 (
-    id           SERIAL PRIMARY KEY,                                   -- 自增主键
-    chapter_id   INTEGER NOT NULL,                                     -- 教材章节id
-    knowledge_id INTEGER NOT NULL,                                     -- 知识点分类id
-    created_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,                -- 自动写入创建时间
-    CONSTRAINT uq_chapter_knowledge UNIQUE (chapter_id, knowledge_id), -- 约束：chapter_id + knowledge_id 必须唯一
-    CONSTRAINT uq_knowledge_chapter UNIQUE (knowledge_id, chapter_id)  -- 约束：knowledge_id + chapter_id  必须唯一
-);
+    id
+    SERIAL
+    PRIMARY
+    KEY,               -- 自增主键
+    chapter_id
+    INTEGER
+    NOT
+    NULL,              -- 教材章节id
+    knowledge_id
+    INTEGER
+    NOT
+    NULL,              -- 知识点分类id
+    created_at
+    TIMESTAMPTZ
+    DEFAULT
+    CURRENT_TIMESTAMP, -- 自动写入创建时间
+    CONSTRAINT
+    uq_chapter_knowledge
+    UNIQUE
+(
+    chapter_id,
+    knowledge_id
+), -- 约束：chapter_id + knowledge_id 必须唯一
+    CONSTRAINT uq_knowledge_chapter UNIQUE
+(
+    knowledge_id,
+    chapter_id
+) -- 约束：knowledge_id + chapter_id  必须唯一
+    );
 
 -- 1.2. 题型列表存储
 CREATE TABLE IF NOT EXISTS question_cate
 (
-    id         SERIAL PRIMARY KEY,
-    related_id INTEGER      NOT NULL, -- 关联标识
-    label      VARCHAR(255) NOT NULL, -- 题型名称
-    key        VARCHAR(120) NOT NULL, -- 题型标识
-    sort_order INTEGER     DEFAULT 0, -- 排序
+    id
+    SERIAL
+    PRIMARY
+    KEY,
+    related_id
+    INTEGER
+    NOT
+    NULL, -- 关联标识
+    label
+    VARCHAR
+(
+    255
+) NOT NULL, -- 题型名称
+    key VARCHAR
+(
+    120
+) NOT NULL, -- 题型标识
+    sort_order INTEGER DEFAULT 0, -- 排序
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+    );
 
 -- 关联标识创建普通索引
 CREATE INDEX IF NOT EXISTS idx_related_id ON question_cate (related_id);
@@ -47,70 +101,124 @@ CREATE INDEX IF NOT EXISTS idx_related_id ON question_cate (related_id);
 -- 1.3. 题型相关的字典
 CREATE TABLE IF NOT EXISTS textbook_dict
 (
-    id          SERIAL PRIMARY KEY,
-    textbook_id INTEGER REFERENCES textbook (id) ON DELETE CASCADE, -- 菜单标识
-    type_code   VARCHAR(50)  NOT NULL,                              -- 如: 'question_type', 'question_tag'
-    item_value  VARCHAR(100) NOT NULL,                              -- 如: '选择题'
-    sort_order  INT         DEFAULT 0,                              -- 排序
-    is_select   BOOLEAN     DEFAULT FALSE,                          -- 新增字段：是否选中，默认设为 false
-    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (textbook_id, type_code, item_value)                     -- 确保同一类型下 value 唯一
-);
+    id
+    SERIAL
+    PRIMARY
+    KEY,
+    textbook_id
+    INTEGER
+    REFERENCES
+    textbook
+(
+    id
+) ON DELETE CASCADE, -- 菜单标识
+    type_code VARCHAR
+(
+    50
+) NOT NULL, -- 如: 'question_type', 'question_tag'
+    item_value VARCHAR
+(
+    100
+) NOT NULL, -- 如: '选择题'
+    sort_order INT DEFAULT 0, -- 排序
+    is_select BOOLEAN DEFAULT FALSE, -- 新增字段：是否选中，默认设为 false
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE
+(
+    textbook_id,
+    type_code,
+    item_value
+) -- 确保同一类型下 value 唯一
+    );
 
 -- 2. 题目表
 CREATE TABLE IF NOT EXISTS question
 (
-    id                     BIGSERIAL PRIMARY KEY,
+    id
+    BIGSERIAL
+    PRIMARY
+    KEY,
 
     -- 基础关联
-    chapter_id             INTEGER      NOT NULL DEFAULT 0,                                           -- 直连章节叶子节点 ID 精确匹配某一节的题目
-    chapter_path           VARCHAR(500) NOT NULL DEFAULT '',                                          -- 章节完整路径（如 1/5/23/108/）
-    knowledge_id           INTEGER      NOT NULL DEFAULT 0,                                           -- 直连知识点叶子节点 ID                                               -- 知识点分类id
-    knowledge_path         VARCHAR(500) NOT NULL DEFAULT '',                                          -- 知识点完整路径（如 1/9/44/302/）
-    question_cate_id       INTEGER      NOT NULL,                                                     -- 题型标识
-    question_type_id       INTEGER      NOT NULL,                                                     -- 题目类型ID (1:单选, 2:多选, 3:填空, 4:解答等)
-    question_tag_ids       JSONB,                                                                     -- 题目标签IDs
-    question_dimension_ids JSONB                 DEFAULT '[]'::jsonb,                                 -- 核心素养IDs
-    level_id               INTEGER      NOT NULL DEFAULT 0,                                           -- 分层体系
-    scene_ids              JSONB        NOT NULL DEFAULT '[]'::jsonb,                                 -- 适用场景
-    mistake_tip_ids        JSONB        NOT NULL DEFAULT '[]'::jsonb,                                 -- 常见错误
-    relation_type          SMALLINT     NOT NULL DEFAULT 3,                                           -- 题目类型 1 变式题 2 课本原题 3 母题
-    author_id              BIGINT       NOT NULL,                                                     -- 创作者标识
-    source                 VARCHAR(500) NOT NULL DEFAULT '',                                          -- 题目来源
-    original_name          VARCHAR(500) NOT NULL DEFAULT '',                                          -- 原创者昵称
+    chapter_id
+    INTEGER
+    NOT
+    NULL
+    DEFAULT
+    0, -- 直连章节叶子节点 ID 精确匹配某一节的题目
+    chapter_path
+    VARCHAR
+(
+    500
+) NOT NULL DEFAULT '', -- 章节完整路径（如 1/5/23/108/）
+    knowledge_id INTEGER NOT NULL DEFAULT 0, -- 直连知识点叶子节点 ID                                               -- 知识点分类id
+    knowledge_path VARCHAR
+(
+    500
+) NOT NULL DEFAULT '', -- 知识点完整路径（如 1/9/44/302/）
+    question_cate_id INTEGER NOT NULL, -- 题型标识
+    question_type_id INTEGER NOT NULL, -- 题目类型ID (1:单选, 2:多选, 3:填空, 4:解答等)
+    question_tag_ids JSONB, -- 题目标签IDs
+    question_dimension_ids JSONB DEFAULT '[]'::jsonb, -- 核心素养IDs
+    level_id INTEGER NOT NULL DEFAULT 0, -- 分层体系
+    scene_ids JSONB NOT NULL DEFAULT '[]'::jsonb, -- 适用场景
+    mistake_tip_ids JSONB NOT NULL DEFAULT '[]'::jsonb, -- 常见错误
+    relation_type SMALLINT NOT NULL DEFAULT 3, -- 题目类型 1 变式题 2 课本原题 3 母题
+    author_id BIGINT NOT NULL, -- 创作者标识
+    source VARCHAR
+(
+    500
+) NOT NULL DEFAULT '', -- 题目来源
+    original_name VARCHAR
+(
+    500
+) NOT NULL DEFAULT '', -- 原创者昵称
 
-    -- 核心内容
-    title                  TEXT         NOT NULL,                                                     -- 标题 (支持 LaTeX 字符串)
-    content_plain          TEXT,                                                                      -- 增加纯文本搜索字段
-    comment                TEXT,                                                                      -- 补充说明
+-- 核心内容
+    title TEXT NOT NULL, -- 标题 (支持 LaTeX 字符串)
+    content_plain TEXT, -- 增加纯文本搜索字段
+    comment TEXT, -- 补充说明
 
-    difficulty_level       DECIMAL(2, 1) CHECK (difficulty_level >= 1.0 AND difficulty_level <= 5.0), -- 难易度
+    difficulty_level DECIMAL
+(
+    2,
+    1
+) CHECK
+(
+    difficulty_level
+    >=
+    1.0
+    AND
+    difficulty_level
+    <=
+    5.0
+), -- 难易度
 
-    -- 资源与附件
-    images                 JSONB                 DEFAULT '[]'::jsonb,                                 -- 图片地址列表 ["url1", "url2"]
+-- 资源与附件
+    images JSONB DEFAULT '[]'::jsonb, -- 图片地址列表 ["url1", "url2"]
 
-    -- 选项：仅选择题使用，存储为 [{ "label": "A", "content": "..." }]
-    options                JSONB                 DEFAULT '[]'::jsonb,
-    options_layout         SMALLINT              DEFAULT 3,                                           -- 布局方案: 1: 1列 2: 2列 3: 4列
+-- 选项：仅选择题使用，存储为 [{ "label": "A", "content": "..." }]
+    options JSONB DEFAULT '[]'::jsonb,
+    options_layout SMALLINT DEFAULT 3, -- 布局方案: 1: 1列 2: 2列 3: 4列
 
-    -- 答案与解析
-    answer                 TEXT,                                                                      -- 参考答案
-    knowledge              TEXT,                                                                      -- 知识点标签
-    analysis               JSONB                 DEFAULT '{}'::jsonb,                                 -- 解题分析
-    process                JSONB                 DEFAULT '{}'::jsonb,                                 -- 解题过程 (详细步骤)
-    steps                  JSONB                 DEFAULT '[]'::jsonb,                                 -- 解题步骤
-    remark                 TEXT,                                                                      -- 其它备注, 不展示记录一些信息
-    remark_ext             TEXT,                                                                      -- 备注
+-- 答案与解析
+    answer TEXT, -- 参考答案
+    knowledge TEXT, -- 知识点标签
+    analysis JSONB DEFAULT '{}'::jsonb, -- 解题分析
+    process JSONB DEFAULT '{}'::jsonb, -- 解题过程 (详细步骤)
+    steps JSONB DEFAULT '[]'::jsonb, -- 解题步骤
+    remark TEXT, -- 其它备注, 不展示记录一些信息
+    remark_ext TEXT, -- 备注
 
-    status                 SMALLINT     NOT NULL DEFAULT 0,                                           -- 0 草稿 1 审核中 2 审核通过 3 拒绝
-    approve_id             BIGINT                DEFAULT 0,                                           -- 审核人
-    reject_reason          TEXT,                                                                      -- 审核拒绝后的反馈意见
-    approve_at             TIMESTAMPTZ,                                                               -- 审核时间
+    status SMALLINT NOT NULL DEFAULT 0, -- 0 草稿 1 审核中 2 审核通过 3 拒绝
+    approve_id BIGINT DEFAULT 0, -- 审核人
+    reject_reason TEXT, -- 审核拒绝后的反馈意见
+    approve_at TIMESTAMPTZ, -- 审核时间
 
-    -- 审计字段
-    created_at             TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP,
-    updated_at             TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP
-);
+-- 审计字段
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    );
 CREATE INDEX IF NOT EXISTS idx_question_chapter_cate_type ON question (chapter_path, question_cate_id, question_type_id);
 CREATE INDEX IF NOT EXISTS idx_question_knowledge_cate_type ON question (knowledge_path, question_cate_id, question_type_id);
 CREATE INDEX IF NOT EXISTS idx_question_chapter_cate_status ON question (chapter_path, question_cate_id, status);
@@ -121,33 +229,81 @@ CREATE INDEX IF NOT EXISTS idx_author_knowledge_status ON question (author_id, k
 -- 2.1. 题目关联关系
 CREATE TABLE IF NOT EXISTS question_relation
 (
-    id            BIGSERIAL PRIMARY KEY,
-    question_type SMALLINT NOT NULL DEFAULT 1, -- 题目类型 1 变式题, 2 课本原题
-    question_id   BIGINT   NOT NULL,           -- 父题主键
-    child_id      BIGINT   NOT NULL,           -- 变式题主键
-    created_at    TIMESTAMPTZ       DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (question_id, child_id)
-);
+    id
+    BIGSERIAL
+    PRIMARY
+    KEY,
+    question_type
+    SMALLINT
+    NOT
+    NULL
+    DEFAULT
+    1,    -- 题目类型 1 变式题, 2 课本原题
+    question_id
+    BIGINT
+    NOT
+    NULL, -- 父题主键
+    child_id
+    BIGINT
+    NOT
+    NULL, -- 变式题主键
+    created_at
+    TIMESTAMPTZ
+    DEFAULT
+    CURRENT_TIMESTAMP,
+    UNIQUE
+(
+    question_id,
+    child_id
+)
+    );
 
 -- 3. 任务管理
 CREATE TABLE IF NOT EXISTS task
 (
-    id               BIGSERIAL PRIMARY KEY,
-    question_cate_id BIGINT       NOT NULL,            -- 题型标识
-    chapter_id       INTEGER      NOT NULL DEFAULT 0,  -- 直连章节叶子节点 ID 精确匹配某一节的题目
-    chapter_path     VARCHAR(500) NOT NULL DEFAULT '', -- 章节完整路径（如 1/5/23/108/）
-    knowledge_id     INTEGER      NOT NULL DEFAULT 0,  -- 直连知识点叶子节点 ID                                               -- 知识点分类id
-    knowledge_path   VARCHAR(500) NOT NULL DEFAULT '', -- 知识点完整路径（如 1/9/44/302/）
-    task_type        SMALLINT     NOT NULL,            -- 任务类型 1 题目上传
-    name             VARCHAR(128) NOT NULL,            -- 文件名称
-    author_id        BIGINT       NOT NULL,            -- 创作者标识
-    url              VARCHAR(128) NOT NULL,            -- 文件路径
-    email            VARCHAR(128) NOT NULL,            -- 接收任务结果的邮箱
-    status           SMALLINT     NOT NULL,            -- 任务处理状态 1 待处理 2 处理中 3 处理成功 10 处理失败
-    result           TEXT         NULL,                -- 处理结果, 成功时记录处理数量, 失败时记录错误信息, 可能不全
-    created_at       TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP,
-    updated_at       TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP
-);
+    id
+    BIGSERIAL
+    PRIMARY
+    KEY,
+    question_cate_id
+    BIGINT
+    NOT
+    NULL, -- 题型标识
+    chapter_id
+    INTEGER
+    NOT
+    NULL
+    DEFAULT
+    0,    -- 直连章节叶子节点 ID 精确匹配某一节的题目
+    chapter_path
+    VARCHAR
+(
+    500
+) NOT NULL DEFAULT '', -- 章节完整路径（如 1/5/23/108/）
+    knowledge_id INTEGER NOT NULL DEFAULT 0, -- 直连知识点叶子节点 ID                                               -- 知识点分类id
+    knowledge_path VARCHAR
+(
+    500
+) NOT NULL DEFAULT '', -- 知识点完整路径（如 1/9/44/302/）
+    task_type SMALLINT NOT NULL, -- 任务类型 1 题目上传
+    name VARCHAR
+(
+    128
+) NOT NULL, -- 文件名称
+    author_id BIGINT NOT NULL, -- 创作者标识
+    url VARCHAR
+(
+    128
+) NOT NULL, -- 文件路径
+    email VARCHAR
+(
+    128
+) NOT NULL, -- 接收任务结果的邮箱
+    status SMALLINT NOT NULL, -- 任务处理状态 1 待处理 2 处理中 3 处理成功 10 处理失败
+    result TEXT NULL, -- 处理结果, 成功时记录处理数量, 失败时记录错误信息, 可能不全
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    );
 CREATE INDEX IF NOT EXISTS idx_cate_chapter_task ON task (author_id, chapter_path, question_cate_id, task_type);
 CREATE INDEX IF NOT EXISTS idx_cate_knowledge_task ON task (author_id, knowledge_path, question_cate_id, task_type);
 
@@ -814,23 +970,24 @@ VALUES ('1101', '11', '北京', 'b', 2),
        ('8200', '82', '澳门', 'a', 2);
 
 -- 11. 投诉
-CREATE TABLE report (
-    id          BIGSERIAL    PRIMARY KEY,
-    report_type SMALLINT     NOT NULL,                          -- 投诉类型 1 题目 2 试卷
-    report_id   BIGINT       NOT NULL,                          -- 原始对象 ID
-    value       TEXT         NOT NULL DEFAULT '',               -- 投诉内容标志
-    label       VARCHAR(500) NOT NULL DEFAULT '',               -- 投诉内容标签
-    label_desc  TEXT         NOT NULL DEFAULT '',               -- 投诉内容解释
-    content     TEXT         NOT NULL DEFAULT '',               -- 投诉内容描述
-    source_url  VARCHAR(500) NOT NULL DEFAULT '',               -- 投诉内容原始链接
-    file_list   JSONB        NOT NULL DEFAULT '[]'::jsonb,      -- 文件地址信息
-    status      SMALLINT     NOT NULL DEFAULT 0,           -- 0 草稿 1 审核中 2 审核通过 3 拒绝
-    approve_id      BIGINT       NOT NULL DEFAULT 0,           -- 审核人
-    reject_reason   TEXT,                                      -- 审核拒绝后的反馈意见
-    approve_at      TIMESTAMPTZ           DEFAULT NULL,        -- 审核时间
-    remark      TEXT         NOT NULL DEFAULT '',               -- 备注
+CREATE TABLE report
+(
+    id            BIGSERIAL PRIMARY KEY,
+    report_type   SMALLINT     NOT NULL,                     -- 投诉类型 1 题目 2 试卷
+    report_id     BIGINT       NOT NULL,                     -- 原始对象 ID
+    code          VARCHAR(200) NOT NULL DEFAULT '',          -- 投诉内容标志
+    label         VARCHAR(500) NOT NULL DEFAULT '',          -- 投诉内容标签
+    description   VARCHAR(500) NOT NULL DEFAULT '',          -- 投诉内容解释
+    content       TEXT         NOT NULL DEFAULT '',          -- 投诉内容描述
+    source_url    VARCHAR(500) NOT NULL DEFAULT '',          -- 投诉内容原始链接
+    file_list     JSONB        NOT NULL DEFAULT '[]'::jsonb, -- 文件地址信息
+    status        SMALLINT     NOT NULL DEFAULT 0,           -- 0 草稿 1 审核中 2 审核通过 3 拒绝
+    approve_id    BIGINT       NOT NULL DEFAULT 0,           -- 审核人
+    reject_reason TEXT         NOT NULL DEFAULT '',          -- 审核拒绝后的反馈意见
+    approve_at    TIMESTAMPTZ           DEFAULT NULL,        -- 审核时间
+    remark        TEXT         NOT NULL DEFAULT '',          -- 备注
 
     -- 审计字段
-    created_at  TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP
+    created_at    TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ           DEFAULT CURRENT_TIMESTAMP
 );
