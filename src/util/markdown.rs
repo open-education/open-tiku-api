@@ -10,37 +10,38 @@ use tracing::{debug, error, warn};
 // 2. 图片不支持, 因为文档本身无法提供图片
 
 // 原始题目内容
+// 诊断表
 #[derive(Debug)]
-pub struct RawAnalysis {
-    pub self_check: String,    // 错步自查
-    pub analysis_step: String, // 解析步骤
-    pub cognitive_kp: String,  // 认知卡点
-    pub kp_name: String,       // 认知卡点名称
-    pub kp_hint: String,       // 卡点提示
+pub struct RawDiagnosis {
+    pub check: String, // 错步自查
+    pub step: String,  // 解析步骤
+    pub code: String,  // 认知卡点
+    pub name: String,  // 认知卡点名称
+    pub hint: String,  // 卡点提示
 }
 
 #[derive(Debug)]
 pub struct RawQuestion {
-    pub level: String,                // 分层体系
-    pub id: String,                   // 题目标识
-    pub code: String,                 // 题目码
-    pub role: String,                 // 题目角色
-    pub edition: String,              // 版本
-    pub question_type: String,        // 题目类型
-    pub difficulty_level: String,     // 难度
-    pub duration: String,             // 预估用时
-    pub knowledge: Vec<String>,       // 知识点
-    pub dimensions: Vec<String>,      // 核心素养
-    pub scenes: Vec<String>,          // 适用场景
-    pub mistake_tips: Vec<String>,    // 常见错误
-    pub main_checkpoint: String,      // 主卡点
-    pub diagnostic_set: Vec<String>,  // 诊断卡点集
-    pub title: String,                // 标题
-    pub choices: Vec<(char, String)>, // 选项内容
-    pub answer: String,               // 参考答案
-    pub analysis: String,             // 解题分析
-    pub analysis_v2: Vec<RawAnalysis>,
-    pub detail: String, // 详解对应解题过程
+    pub level: String,                    // 分层体系
+    pub id: String,                       // 题目标识
+    pub code: String,                     // 题目码
+    pub role: String,                     // 题目角色
+    pub edition: String,                  // 版本
+    pub question_type: String,            // 题目类型
+    pub difficulty_level: String,         // 难度
+    pub duration: String,                 // 预估用时
+    pub knowledge: Vec<String>,           // 知识点
+    pub dimensions: Vec<String>,          // 核心素养
+    pub scenes: Vec<String>,              // 适用场景
+    pub mistake_tips: Vec<String>,        // 常见错误
+    pub main_checkpoint: String,          // 主卡点
+    pub diagnosis_set: Vec<String>,       // 诊断卡点集
+    pub title: String,                    // 标题
+    pub choices: Vec<(char, String)>,     // 选项内容
+    pub answer: String,                   // 参考答案
+    pub diagnosis_tab: Vec<RawDiagnosis>, // 诊断表
+    pub analysis: String,                 // 解题分析
+    pub detail: String,                   // 详解对应解题过程
 }
 
 #[derive(Debug)]
@@ -163,9 +164,10 @@ enum Section {
     Scenes,            // 适用场景
     MistakeTips,       // 常见错误
     MainCheckpoint,    // 主卡点
-    DiagnosticSet,     // 诊断卡点集
+    DiagnosisSet,      // 诊断卡点集
     Title,             // 题干
     Choices,           // 选项
+    DiagnosisTab,      // 诊断表
     Answer,            // 参考答案
     Analysis,          // 解题分析
     Detail,            // 解题过程
@@ -198,11 +200,12 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
     let mut scenes: Vec<String> = Vec::new();
     let mut mistake_tips: Vec<String> = Vec::new();
     let mut main_checkpoint: String = String::new();
-    let mut diagnostic_set: Vec<String> = Vec::new();
+    let mut diagnosis_set: Vec<String> = Vec::new();
     let mut title: String = String::new();
     let mut choice: String = String::new();
     let mut answer: String = String::new();
     let mut detail: String = String::new();
+    let mut analysis: String = String::new();
 
     // 是否是加粗的文本
     let mut in_strong = false;
@@ -211,7 +214,7 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
     let mut in_table_cell = false;
     let mut current_row: Vec<String> = Vec::new();
     let mut current_cell = String::new();
-    let mut analysis: Vec<RawAnalysis> = Vec::new();
+    let mut diagnosis_tab: Vec<RawDiagnosis> = Vec::new();
 
     for event in events {
         match event {
@@ -231,13 +234,14 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                 current_row.clear();
             }
             Event::End(TagEnd::TableRow) => {
-                if current_row.len() >= 5 {
-                    analysis.push(RawAnalysis {
-                        self_check: current_row[0].clone(),
-                        analysis_step: current_row[1].clone(),
-                        cognitive_kp: current_row[2].clone(),
-                        kp_name: current_row[3].clone(),
-                        kp_hint: current_row[4].clone(),
+                // 目前只关注诊断表
+                if current_row.len() >= 5 && state == Section::DiagnosisTab {
+                    diagnosis_tab.push(RawDiagnosis {
+                        check: current_row[0].clone(),
+                        step: current_row[1].clone(),
+                        code: current_row[2].clone(),
+                        name: current_row[3].clone(),
+                        hint: current_row[4].clone(),
                     });
                 }
             }
@@ -321,7 +325,7 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                             continue;
                         }
                         "诊断卡点集" => {
-                            state = Section::DiagnosticSet;
+                            state = Section::DiagnosisSet;
                             continue;
                         }
                         "题目" => {
@@ -332,11 +336,15 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                             state = Section::Choices;
                             continue;
                         }
+                        "五步诊断表" => {
+                            state = Section::DiagnosisTab;
+                            continue;
+                        }
                         "答案" => {
                             state = Section::Answer;
                             continue;
                         }
-                        "思路介绍" => {
+                        "解题分析" => {
                             state = Section::Analysis;
                             continue;
                         }
@@ -363,12 +371,12 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                     | Section::Knowledge
                     | Section::Scenes
                     | Section::MistakeTips
-                    | Section::DiagnosticSet => {
+                    | Section::DiagnosisSet => {
                         let target_vec = match state {
                             Section::QuestionDimension => &mut dimensions,
                             Section::Knowledge => &mut knowledge,
                             Section::Scenes => &mut scenes,
-                            Section::DiagnosticSet => &mut diagnostic_set,
+                            Section::DiagnosisSet => &mut diagnosis_set,
                             _ => &mut mistake_tips,
                         };
                         for item in clean_s.split(['、', '，', ',']) {
@@ -384,15 +392,18 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                         answer.push_str(clean_s);
                         answer.push_str("  \n");
                     }
+                    Section::Analysis => {
+                        analysis.push_str(clean_s);
+                        analysis.push_str("  \n");
+                    }
                     Section::Detail => {
                         detail.push_str(clean_s);
                         detail.push_str("  \n");
                     }
-                    Section::None => {
+                    // 比如表格已被单独解析, 但是也属于加粗的部分
+                    _ => {
                         warn!("Unknown section state: {:?}, clean_s: {}", state, clean_s);
                     }
-                    // 比如表格已被单独解析
-                    _ => {}
                 }
             }
             _ => {}
@@ -421,12 +432,12 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
         mistake_tips,
         main_checkpoint,
         answer,
-        analysis: String::new(),
-        analysis_v2: analysis,
+        analysis,
+        diagnosis_tab,
         detail,
         edition,
         duration,
-        diagnostic_set,
+        diagnosis_set,
     };
 
     Ok(raw)
@@ -508,7 +519,7 @@ pub fn get_questions(content: &str) -> Result<Vec<Question>, AppError> {
         let parent_struct = parse_question(parent_level.clone(), parent_md)?;
 
         // 变式列表拆分
-        let mut similars = Vec::new();
+        let mut similar = Vec::new();
         for (child_level, child_md) in subs.iter().skip(1) {
             debug!("child level: {}", child_level);
             let children = get_children(child_md);
@@ -518,13 +529,13 @@ pub fn get_questions(content: &str) -> Result<Vec<Question>, AppError> {
             }
             for child in children {
                 let var = parse_question(child_level.clone(), &child)?;
-                similars.push(var);
+                similar.push(var);
             }
         }
 
         all_questions.push(Question {
             parent: parent_struct,
-            children: similars,
+            children: similar,
         });
     }
 
@@ -566,7 +577,7 @@ A. -9m³ B. -11m C. $10\mathrm{m}^3$ D. -10m³
 
 **【答案】** D
 
-**【思路介绍】**
+**【五步诊断表】**
 | 错步自查 | 解析步骤 | 认知卡点 | 认知卡点名称 | 卡点提示 |
 | :--- | :--- | :--- | :--- | :--- |
 | 定方向符号 | 题目规定“节约”为正，“浪费”与“节约”意义相反，因此必须取负号“-”。 | KP-002 | 符号方向反 | 你可能把“浪费”当成和“节约”一样只写正数了。题目规定节约为正，相反的浪费必须先写负号“-”，再填数字。 |
@@ -589,11 +600,12 @@ A. -9m³ B. -11m C. $10\mathrm{m}^3$ D. -10m³
             println!("适用场景: {:?}", parent.parent.scenes);
             println!("常见错误: {:?}", parent.parent.mistake_tips);
             println!("主卡点: {:?}", parent.parent.main_checkpoint);
-            println!("诊断卡点集: {:?}", parent.parent.diagnostic_set);
+            println!("诊断卡点集: {:?}", parent.parent.diagnosis_set);
             println!("题目: {}", parent.parent.title);
             println!("选项: {:?}", parent.parent.choices);
             println!("参考答案: {}", parent.parent.answer);
-            println!("思路介绍: {:?}", parent.parent.analysis_v2);
+            println!("五步诊断表: {:?}", parent.parent.diagnosis_tab);
+            println!("解题分析: {}", parent.parent.analysis);
             println!("详细解析: {}", parent.parent.detail);
         }
     }
