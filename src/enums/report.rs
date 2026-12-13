@@ -13,3 +13,22 @@ impl ReportType {
         }
     }
 }
+
+// 审核状态枚举
+#[derive(PartialEq, Eq)]
+pub enum ReportStatus {
+    Pending = 1,   // 1: 待审核
+    Published = 2, // 2: 已发布
+    Rejected = 3,  // 3: 被拒绝
+}
+
+impl ReportStatus {
+    pub fn from_i16(code: i16) -> Option<Self> {
+        match code {
+            1 => Some(ReportStatus::Pending),
+            2 => Some(ReportStatus::Published),
+            3 => Some(ReportStatus::Rejected),
+            _ => None,
+        }
+    }
+}

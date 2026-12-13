@@ -152,6 +152,8 @@ const PREFIX_LIST: &[&str] = &[
     "/city/list",
     // 投诉
     "/report/add",
+    // 图片上传, 需要控制额度避免刷数据
+    "/file/upload/image",
 ];
 
 // 如果有登录信息时需要解析的白名单, 没有则不需要解析
