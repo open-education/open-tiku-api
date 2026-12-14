@@ -406,6 +406,11 @@ fn to_req(
 
     let req = CreateQuestionReq {
         id: None,
+        qid: None,
+        code: None,
+        role_desc: None,
+        duration: None,
+        edition: None,
         question_cate_id: task_info.question_cate_id as i32,
         chapter_id: Some(task_info.chapter_id),
         chapter_path: Some(format!(
@@ -425,6 +430,8 @@ fn to_req(
         level_id: get_level_id(&raw.level, dict_map)?,
         scene_ids: Some(scene_ids),
         mistake_tip_ids: Some(mistake_tip_ids),
+        main_checkpoint: None,
+        diagnosis_set: None,
         author_id: Some(task_info.author_id),
         source: String::from("题目上传"),
         original_name: String::new(),
@@ -438,6 +445,7 @@ fn to_req(
         options_layout: Some(1),
         answer: Some(raw.answer),
         knowledge: Some(raw.knowledge.join(", ")),
+        diagnosis_tab: None,
         analysis: Some(Json(Content {
             content: raw.analysis,
             images: None,
@@ -449,6 +457,7 @@ fn to_req(
         steps: None,
         remark: None,
         remark_ext: Some(String::from("批量题目上传")),
+        check_method: None
     };
 
     Ok(req)
@@ -522,6 +531,11 @@ pub async fn parse_question_snippet(
 
     Ok(CreateQuestionReq {
         id: None,
+        qid: None,
+        code: None,
+        role_desc: None,
+        duration: None,
+        edition: None,
         question_cate_id: 0,
         chapter_id: None,
         chapter_path: None,
@@ -535,6 +549,8 @@ pub async fn parse_question_snippet(
         level_id: 0,
         scene_ids: Some(scene_ids),
         mistake_tip_ids: Some(mistake_tip_ids),
+        main_checkpoint: None,
+        diagnosis_set: None,
         author_id: None,
         source: String::new(),
         original_name: String::new(),
@@ -548,6 +564,7 @@ pub async fn parse_question_snippet(
         options_layout: Some(1),
         answer: Some(raw.answer),
         knowledge: Some(raw.knowledge.join(", ")),
+        diagnosis_tab: None,
         analysis: Some(Json(Content {
             content: raw.analysis,
             images: None,
@@ -559,5 +576,6 @@ pub async fn parse_question_snippet(
         steps: None,
         remark: None,
         remark_ext: Some(String::from("文本片段解析")),
+        check_method: None
     })
 }

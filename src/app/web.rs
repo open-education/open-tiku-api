@@ -1,6 +1,7 @@
 use crate::app::conf;
 use crate::app::log::init_logger;
 use crate::app::route;
+use crate::middleware::rate::limit;
 use crate::middleware::user::auth;
 use crate::util::cache;
 use actix_web::middleware::from_fn;
@@ -28,6 +29,7 @@ pub async fn run_web() -> std::io::Result<()> {
     HttpServer::new(move || {
         App::new()
             .wrap(TracingLogger::default())
+            .wrap(from_fn(limit))
             .wrap(from_fn(auth))
             .app_data(web::Data::new(app_state.clone()))
             .service(web::scope("/file").configure(route::file))

@@ -1,4 +1,4 @@
-use crate::model::question::{Content, QuestionOption, Step};
+use crate::model::question::{Content, Diagnosis, QuestionOption, Step};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
@@ -7,6 +7,12 @@ use sqlx::types::Json;
 #[serde(rename_all = "camelCase")]
 pub struct CreateQuestionReq {
     pub id: Option<i64>,
+    pub qid: Option<String>,                      // 题目标识
+    pub code: Option<String>,                     // 题目码
+    pub role_desc: Option<String>,                // 题目角色
+    pub duration: Option<i16>,                    // 耗时
+    pub edition: Option<String>,                  // 版本
+    pub check_method: Option<String>,             // 判题方法
     pub chapter_id: Option<i32>,                  // 末级章节标识
     pub chapter_path: Option<String>,             // 末级章节完整父路径
     pub knowledge_id: Option<i32>,                // 末级知识点标识
@@ -20,6 +26,8 @@ pub struct CreateQuestionReq {
     pub level_id: i32,                            // 分层体系
     pub scene_ids: Option<Vec<i32>>,              // 适用场景
     pub mistake_tip_ids: Option<Vec<i32>>,        // 常见错误
+    pub main_checkpoint: Option<String>,          // 主卡点
+    pub diagnosis_set: Option<Json<Vec<String>>>, // 诊断卡点集
     pub author_id: Option<i64>,                   // 作者, 内部逻辑生成
     pub source: String,                           // 来源
     pub original_name: String,                    // 原创者昵称
@@ -38,13 +46,14 @@ pub struct CreateQuestionReq {
     pub options_layout: Option<i16>,                // 使用 i16 对应数据库 SMALLINT
 
     // 答案与解析
-    pub answer: Option<String>,          // 参考答案
-    pub knowledge: Option<String>,       // 知识点文本描述
-    pub analysis: Option<Json<Content>>, // 解题分析
-    pub process: Option<Json<Content>>,  // 解题过程
-    pub steps: Option<Json<Vec<Step>>>,  // 解题步骤
-    pub remark: Option<String>,          // 易错备注
-    pub remark_ext: Option<String>,      // 其它备注
+    pub answer: Option<String>,                      // 参考答案
+    pub knowledge: Option<String>,                   // 知识点文本描述
+    pub diagnosis_tab: Option<Json<Vec<Diagnosis>>>, // 诊断表
+    pub analysis: Option<Json<Content>>,             // 解题分析
+    pub process: Option<Json<Content>>,              // 解题过程
+    pub steps: Option<Json<Vec<Step>>>,              // 解题步骤
+    pub remark: Option<String>,                      // 易错备注
+    pub remark_ext: Option<String>,                  // 其它备注
 }
 
 #[derive(Deserialize)]

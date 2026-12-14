@@ -19,6 +19,16 @@ pub struct QuestionOption {
     pub order: i32,                  // 顺序
 }
 
+// 诊断表
+#[derive(Default, Serialize, Deserialize, Clone)]
+pub struct Diagnosis {
+    pub check: String, // 错步自查
+    pub step: String,  // 解析步骤
+    pub code: String,  // 认知卡点
+    pub name: String,  // 认知卡点名称
+    pub hint: String,  // 卡点提示
+}
+
 // 解题分析
 #[derive(Default, Serialize, Deserialize, Clone)]
 pub struct Content {
@@ -35,6 +45,18 @@ pub struct Step {
 #[derive(FromRow)]
 pub struct Question {
     pub id: i64,
+    pub qid: Option<String>,  // 题目标识
+    pub code: Option<String>, // 题目码
+
+    #[sqlx(default)]
+    pub role_desc: Option<String>, // 题目角色
+
+    pub duration: Option<i16>,   // 耗时
+    pub edition: Option<String>, // 版本
+
+    #[sqlx(default)]
+    pub check_method: Option<String>, // 判题方法
+
     pub question_cate_id: i32,                          // 题型主键
     pub chapter_id: i32,                                // 末级章节标识
     pub chapter_path: String,                           // 末级章节完整父路径
@@ -46,10 +68,16 @@ pub struct Question {
     pub level_id: i32,                                  // 分层体系
     pub scene_ids: Option<Json<Vec<i32>>>,              // 适用场景
     pub mistake_tip_ids: Option<Json<Vec<i32>>>,        // 常见错误
-    pub relation_type: i16,                             // 题目类型
-    pub author_id: i64,                                 // 作者
-    pub source: String,                                 // 来源
-    pub original_name: String,                          // 原创者昵称
+
+    #[sqlx(default)]
+    pub main_checkpoint: Option<String>, // 主卡点
+    #[sqlx(default)]
+    pub diagnosis_set: Option<Json<Vec<String>>>, // 诊断卡点集
+
+    pub relation_type: i16,    // 题目类型
+    pub author_id: i64,        // 作者
+    pub source: String,        // 来源
+    pub original_name: String, // 原创者昵称
 
     pub title: String,           // 标题
     pub content_plain: String,   // 去除公式等特殊字符的标题, 为了搜索用
@@ -68,6 +96,8 @@ pub struct Question {
     pub answer: Option<String>, // 参考答案
     #[sqlx(default)]
     pub knowledge: Option<String>, // 知识点文本描述
+    #[sqlx(default)]
+    pub diagnosis_tab: Option<Json<Vec<Diagnosis>>>, // 诊断表
     #[sqlx(default)]
     pub analysis: Option<Json<Content>>, // 解题分析
     #[sqlx(default)]
@@ -336,7 +366,8 @@ impl Question {
             answer, knowledge, analysis, process, remark,
             remark_ext, steps, question_dimension_ids, relation_type, level_id,
             scene_ids, mistake_tip_ids, chapter_id, chapter_path, knowledge_id,
-            knowledge_path
+            knowledge_path, qid, code, role_desc, duration,
+            edition, check_method, main_checkpoint, diagnosis_set, diagnosis_tab
         )
         VALUES (
             COALESCE($1, nextval('question_id_seq')), $2, $3, $4, $5,
@@ -345,7 +376,8 @@ impl Question {
             $16, $17, $18, $19, $20,
             $21, $22, $23, $24, $25,
             $26, $27, $28, $29, $30,
-            $31
+            $31, $32, $33, $34, $35,
+            $36, $37, $38, $39, $40
         )
         ON CONFLICT (id) DO UPDATE SET
             question_cate_id = EXCLUDED.question_cate_id,
@@ -378,6 +410,15 @@ impl Question {
             chapter_path = EXCLUDED.chapter_path,
             knowledge_id = EXCLUDED.knowledge_id,
             knowledge_path = EXCLUDED.knowledge_path,
+            qid = EXCLUDED.qid,
+            code = EXCLUDED.code,
+            role_desc = EXCLUDED.role_desc,
+            duration = EXCLUDED.duration,
+            edition = EXCLUDED.edition,
+            check_method = EXCLUDED.check_method,
+            main_checkpoint = EXCLUDED.main_checkpoint,
+            diagnosis_set = EXCLUDED.diagnosis_set,
+            diagnosis_tab = EXCLUDED.diagnosis_tab,
             approve_id = 0,
             reject_reason = '',
             approve_at = NULL,
@@ -416,6 +457,15 @@ impl Question {
         .bind(req.chapter_path.unwrap_or_default())
         .bind(req.knowledge_id.unwrap_or_default())
         .bind(req.knowledge_path.unwrap_or_default())
+        .bind(req.qid.unwrap_or_default())
+        .bind(req.code.unwrap_or_default())
+        .bind(req.role_desc.unwrap_or_default())
+        .bind(req.duration.unwrap_or_default())
+        .bind(req.edition.unwrap_or_default())
+        .bind(req.check_method.unwrap_or_default())
+        .bind(req.main_checkpoint.unwrap_or_default())
+        .bind(req.diagnosis_set.unwrap_or_default())
+        .bind(req.diagnosis_tab.unwrap_or_default())
         .fetch_one(pool)
         .await?;
 
@@ -436,14 +486,18 @@ impl Question {
             difficulty_level, images, options, options_layout, answer,
             knowledge, analysis, process, remark, remark_ext,
             steps, question_dimension_ids, relation_type, level_id, scene_ids,
-            mistake_tip_ids, chapter_id, chapter_path, knowledge_id, knowledge_path
+            mistake_tip_ids, chapter_id, chapter_path, knowledge_id, knowledge_path,
+            qid, code, role_desc, duration, edition,
+            check_method, main_checkpoint, diagnosis_set, diagnosis_tab
         )
         VALUES ($1, $2, $3, $4, $5,
                 $6, $7, $8, $9, $10,
                 $11, $12, $13, $14, $15,
                 $16, $17, $18, $19, $20,
                 $21, $22, $23, $24, $25,
-                $26, $27, $28, $29, $30)
+                $26, $27, $28, $29, $30,
+                $31, $32, $33, $34, $35,
+                #36, $37, $38, $39)
         RETURNING *
         ",
         )
@@ -477,6 +531,15 @@ impl Question {
         .bind(req.chapter_path.unwrap_or_default())
         .bind(req.knowledge_id.unwrap_or_default())
         .bind(req.knowledge_path.unwrap_or_default())
+        .bind(req.qid.unwrap_or_default())
+        .bind(req.code.unwrap_or_default())
+        .bind(req.role_desc.unwrap_or_default())
+        .bind(req.duration.unwrap_or_default())
+        .bind(req.edition.unwrap_or_default())
+        .bind(req.check_method.unwrap_or_default())
+        .bind(req.main_checkpoint.unwrap_or_default())
+        .bind(req.diagnosis_set.unwrap_or_default())
+        .bind(req.diagnosis_tab.unwrap_or_default())
         .fetch_one(&mut **tx)
         .await
     }
@@ -507,7 +570,9 @@ impl Question {
                 answer, knowledge, analysis, process, remark,remark_ext,
                 steps, question_dimension_ids, relation_type,
                 level_id, scene_ids, mistake_tip_ids, chapter_id, chapter_path,
-                knowledge_id, knowledge_path
+                knowledge_id, knowledge_path, qid, code, role_desc,
+                duration, edition, check_method, main_checkpoint, diagnosis_set,
+                diagnosis_tab
             )
             ",
             );
@@ -541,7 +606,15 @@ impl Question {
                     .push_bind(req.chapter_id.unwrap_or_default())
                     .push_bind(req.chapter_path.clone().unwrap_or_default())
                     .push_bind(req.knowledge_id.unwrap_or_default())
-                    .push_bind(req.knowledge_path.clone().unwrap_or_default());
+                    .push_bind(req.knowledge_path.clone().unwrap_or_default())
+                    .push_bind(req.qid.clone().unwrap_or_default())
+                    .push_bind(req.code.clone().unwrap_or_default())
+                    .push_bind(req.role_desc.clone().unwrap_or_default())
+                    .push_bind(req.duration.unwrap_or_default())
+                    .push_bind(req.edition.clone().unwrap_or_default())
+                    .push_bind(req.check_method.clone().unwrap_or_default())
+                    .push_bind(req.diagnosis_set.clone().unwrap_or_default())
+                    .push_bind(req.diagnosis_tab.clone().unwrap_or_default());
             });
 
             query_builder.push(" RETURNING id");
@@ -607,7 +680,8 @@ impl Question {
             relation_type, level_id, scene_ids, mistake_tip_ids, author_id,
             source, original_name, title, content_plain, comment, difficulty_level,
             images, options, options_layout, status, approve_id, reject_reason,
-            approve_at, steps, created_at, updated_at
+            approve_at, steps, created_at, updated_at, qid,
+            code, duration, edition
         FROM question ";
         let mut qb = QueryBuilder::new(sql);
 
@@ -725,7 +799,8 @@ impl Question {
                 q.relation_type, q.level_id, q.scene_ids, q.mistake_tip_ids, q.author_id,
                 q.source, q.original_name, q.title, q.content_plain, q.comment, q.difficulty_level,
                 q.images, q.options, q.options_layout, q.status, q.approve_id, q.reject_reason,
-                q.approve_at, q.steps, q.created_at, q.updated_at
+                q.approve_at, q.steps, q.created_at, q.updated_at, q.qid,
+                q.code, q.duration, q.edition
             FROM question q
             INNER JOIN question_relation qs ON q.id = qs.child_id
             ",
