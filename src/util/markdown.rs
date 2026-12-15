@@ -1,4 +1,4 @@
-use crate::constant::meta::{MARKDOWN_BASE_TITLE_TAG, MARKDOWN_PREFIX_TITLE_LIST};
+use crate::model::question::Diagnosis;
 use crate::util::error::AppError;
 use pulldown_cmark::utils::TextMergeStream;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
@@ -18,6 +18,18 @@ pub struct RawDiagnosis {
     pub code: String,  // 认知卡点
     pub name: String,  // 认知卡点名称
     pub hint: String,  // 卡点提示
+}
+
+impl From<RawDiagnosis> for Diagnosis {
+    fn from(raw: RawDiagnosis) -> Self {
+        Self {
+            check: raw.check,
+            step: raw.step,
+            code: raw.code,
+            name: raw.name,
+            hint: raw.hint,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -57,7 +69,7 @@ fn get_parents(text: &str) -> Vec<String> {
     let mut buf = String::new();
     let mut started = false;
     for line in text.lines() {
-        if line.trim_start().starts_with(MARKDOWN_BASE_TITLE_TAG) {
+        if line.trim_start().starts_with("## 母题") {
             // 遇到第二个母题将上一个母题记录并清空 buf 继续保存其它题目
             if started && !buf.trim().is_empty() {
                 parents.push(buf.trim().to_string());
@@ -76,72 +88,73 @@ fn get_parents(text: &str) -> Vec<String> {
     parents
 }
 
-// 二级：分所有H4 H5标题（母题+变式）
+// 母题+变式
 // 返回 标题->原始整体内容 的列表, 仅仅是根据标题分组, 原始内容全部保留
 fn get_parent_and_children(block: &str) -> Vec<(String, String)> {
-    let mut res: Vec<(String, String)> = Vec::new();
+    let mut res = Vec::new();
     let mut buf = String::new();
-    let mut level = String::new();
+    let mut current_title = String::new();
+    let mut started = false;
 
     for line in block.lines() {
-        let is_match = MARKDOWN_PREFIX_TITLE_LIST
-            .iter()
-            .any(|p| line.trim_start().starts_with(p));
-        if is_match {
-            // 第二次遇见标题行说明一个题目已完整记录到 buf, 保存后清空继续处理下一个题
-            if !buf.is_empty() {
-                res.push((level.clone(), buf.trim().to_owned()));
+        let trimmed = line.trim_start();
+
+        // 遇到三级标题 "### "（注意带空格，不会误匹配四级标题 "#### "）
+        if let Some(title) = trimmed.strip_prefix("### ") {
+            // 如果之前已经开始收集了上一个三级标题块，先保存
+            if started && !current_title.is_empty() {
+                res.push((current_title, buf.trim().to_string()));
                 buf.clear();
             }
-
-            let trimmed_line = line.trim_start();
-            if let Some(matched_prefix) = MARKDOWN_PREFIX_TITLE_LIST
-                .iter()
-                .find(|&&p| trimmed_line.starts_with(p))
-            {
-                level = trimmed_line[matched_prefix.len()..].trim().to_owned();
-            }
+            current_title = title.trim().to_string();
+            started = true;
+            continue; // 不把 "### 标题" 重复放进内容 buf 中（如需保留可删去此行）
         }
-        // 将当前行也追加到原始内容中
-        if !line.trim().is_empty() || is_match {
+
+        // 只有遇到第一个 "### " 之后才开始收集内容，天然跳过开头的 "## 母题一..."
+        if started {
             buf.push_str(line);
             buf.push('\n');
         }
     }
-    if !buf.trim().is_empty() {
-        res.push((level.clone(), buf.trim().to_owned()));
+
+    // 收尾最后一个分组
+    if started && !current_title.is_empty() {
+        res.push((current_title, buf.trim().to_string()));
     }
 
     res
 }
 
-// 按照 --- 分隔符将变式题拆分
+// 按照 四级标题 将变式题拆分
 fn get_children(children: &str) -> Vec<String> {
     let mut res: Vec<String> = Vec::new();
     let mut current_block = String::new();
+    let mut started = false;
 
     for line in children.lines() {
-        let trimmed = line.trim();
+        let trimmed = line.trim_start();
 
-        // 基础语法 如果遇到标准的分割线
-        if trimmed == "---" {
-            // 如果当前题目缓冲区有内容 说明一题结束
-            if !current_block.trim().is_empty() {
+        // 遇到四级标题 "#### "（包含空格，防止误匹配五级标题 "##### "）
+        if trimmed.starts_with("#### ") {
+            // 如果之前已经开始收集了上一道题，先存入结果并清空缓冲区
+            if started && !current_block.trim().is_empty() {
                 res.push(current_block.trim().to_owned());
                 current_block.clear();
             }
-        } else {
-            // 否则 继续把当前行和换行符追加到这一题的内容里
-            // 过滤掉完全没用的纯空白行 保持内容紧凑
-            if !line.is_empty() || !current_block.is_empty() {
-                current_block.push_str(line);
-                current_block.push('\n');
-            }
+            started = true;
+        }
+
+        // 只有遇到第一个 "#### " 后才开始收集，自动过滤前面可能存在的杂项或空行
+        if started {
+            // 保留题目内部的空行结构（如段落、表格前的空行），避免 Markdown 渲染失效
+            current_block.push_str(line);
+            current_block.push('\n');
         }
     }
 
-    // 收尾工作 最后一道题后面通常没有 ---
-    if !current_block.trim().is_empty() {
+    // 收尾最后一道题
+    if started && !current_block.trim().is_empty() {
         res.push(current_block.trim().to_owned());
     }
 
@@ -276,7 +289,7 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                 // 精准匹配 Markdown 文本加粗关键字
                 if in_strong {
                     match clean_s {
-                        "题目 ID" => {
+                        "题目ID" => {
                             state = Section::Id;
                             continue;
                         }
@@ -336,7 +349,7 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                             state = Section::Choices;
                             continue;
                         }
-                        "五步诊断表" => {
+                        "认知卡点诊断" => {
                             state = Section::DiagnosisTab;
                             continue;
                         }
@@ -507,6 +520,8 @@ pub fn get_questions(content: &str) -> Result<Vec<Question>, AppError> {
     let mut all_questions = Vec::new();
 
     for block in blocks {
+        debug!("block: {}", block);
+
         let subs = get_parent_and_children(&block);
         // 没有母题变式题
         if subs.is_empty() {
@@ -549,64 +564,56 @@ pub fn get_question(content: &str) -> Result<RawQuestion, AppError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::util::markdown::get_questions;
+    use crate::util::markdown::{RawQuestion, get_questions};
+    use std::fs;
+
+    fn print_question_detail(q: &RawQuestion, tag: &str) {
+        println!("\n=== [{}] 分层体系：{} ===", tag, q.level);
+        println!("题目ID: {}", q.id);
+        println!("题型码: {}", q.code);
+        println!("题角色: {}", q.role);
+        println!("教材版本: {}", q.edition);
+        println!("题目类型: {:?}", q.question_type);
+        println!("难度: {:?}", q.difficulty_level);
+        println!("预估用时: {:?}", q.duration);
+        println!("知识点: {:?}", q.knowledge);
+        println!("核心素养: {:?}", q.dimensions);
+        println!("适用场景: {:?}", q.scenes);
+        println!("常见错误: {:?}", q.mistake_tips);
+        println!("主卡点: {:?}", q.main_checkpoint);
+        println!("诊断卡点集: {:?}", q.diagnosis_set);
+        println!("题目: {}", q.title);
+        println!("选项: {:?}", q.choices);
+        println!("参考答案: {}", q.answer);
+        println!("认知卡点诊断: {:?}", q.diagnosis_tab);
+        println!("解题分析: {}", q.analysis);
+        println!("作答参考: {}", q.detail);
+    }
 
     #[test]
     fn test_parse() {
-        let content = r#"
-## 母题（选择题·S-1.1.1-B-03）
+        // 从文件读取md内容
+        let content = fs::read_to_string(
+            "/home/zhangguangxun/Desktop/有理数母子题集（2道母题＋32道变式）.md",
+        )
+        .unwrap();
+        let all_questions = get_questions(&content);
 
-**【题目 ID】** S-1.1.1-B-03
-**【题型码】** S-1.1.1.1
-**【题角色】** 暴露
-**【教材版本】** XJ7A
-**【题目类型】** 选择题
-**【难度】** 1
-**【预估用时】** 2分钟
-**【知识点】** 正负数的意义、相反意义的量
-**【核心素养】** 抽象能力
-**【适用场景】** 随堂练习、课后作业
-**【常见错误】** 符号书写错误、理解偏差
-**【主卡点】** KP-002 符号方向反
-**【诊断卡点集】** KP-002、KP-006
+        for (p_idx, parent) in all_questions.unwrap().iter().enumerate() {
+            println!("\n==========================================");
+            println!(
+                "【第 {} 组母题】共包含 {} 道变式子题",
+                p_idx + 1,
+                parent.children.len()
+            );
 
-**【题目】**
-某食堂把节约 $10\mathrm{m}^3$ 水记作 $+10\mathrm{m}^3$ ，那么浪费 $10\mathrm{m}^3$ 水应记作（）
-**【选项】**
-A. -9m³ B. -11m C. $10\mathrm{m}^3$ D. -10m³
+            // 1. 打印母题
+            print_question_detail(&parent.parent, "母题");
 
-**【答案】** D
-
-**【五步诊断表】**
-| 错步自查 | 解析步骤 | 认知卡点 | 认知卡点名称 | 卡点提示 |
-| :--- | :--- | :--- | :--- | :--- |
-| 定方向符号 | 题目规定“节约”为正，“浪费”与“节约”意义相反，因此必须取负号“-”。 | KP-002 | 符号方向反 | 你可能把“浪费”当成和“节约”一样只写正数了。题目规定节约为正，相反的浪费必须先写负号“-”，再填数字。 |
-| 核对数值写结果 | 水量数值 $10\mathrm{m}^3$ 保持不变，合起来记作 $-10\mathrm{m}^3$ ，故选D。 | KP-006 | 抄写失真 | 你可能把题干里的数字10看成了9或11。先用笔圈出题干中的数字10，核对数字一致后再选负号选项。 |
-        "#;
-        let all_questions = get_questions(content);
-
-        // 输出结构
-        for parent in all_questions.unwrap() {
-            println!("\n=== 分层体系：{} ===", parent.parent.level);
-            println!("题目 ID: {}", parent.parent.id);
-            println!("题型码: {}", parent.parent.code);
-            println!("题角色: {}", parent.parent.role);
-            println!("教材版本: {}", parent.parent.edition);
-            println!("题目类型: {:?}", parent.parent.question_type);
-            println!("难度: {:?}", parent.parent.difficulty_level);
-            println!("预估用时: {:?}", parent.parent.duration);
-            println!("知识点: {:?}", parent.parent.knowledge);
-            println!("核心素养: {:?}", parent.parent.dimensions);
-            println!("适用场景: {:?}", parent.parent.scenes);
-            println!("常见错误: {:?}", parent.parent.mistake_tips);
-            println!("主卡点: {:?}", parent.parent.main_checkpoint);
-            println!("诊断卡点集: {:?}", parent.parent.diagnosis_set);
-            println!("题目: {}", parent.parent.title);
-            println!("选项: {:?}", parent.parent.choices);
-            println!("参考答案: {}", parent.parent.answer);
-            println!("五步诊断表: {:?}", parent.parent.diagnosis_tab);
-            println!("解题分析: {}", parent.parent.analysis);
-            println!("详细解析: {}", parent.parent.detail);
+            // 2. 循环打印所有变式子题
+            for (c_idx, child) in parent.children.iter().enumerate() {
+                print_question_detail(child, &format!("变式子题 #{}", c_idx + 1));
+            }
         }
     }
 }
