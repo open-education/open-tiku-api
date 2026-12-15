@@ -497,7 +497,7 @@ impl Question {
                 $21, $22, $23, $24, $25,
                 $26, $27, $28, $29, $30,
                 $31, $32, $33, $34, $35,
-                #36, $37, $38, $39)
+                $36, $37, $38, $39)
         RETURNING *
         ",
         )
@@ -538,8 +538,8 @@ impl Question {
         .bind(req.edition.unwrap_or_default())
         .bind(req.check_method.unwrap_or_default())
         .bind(req.main_checkpoint.unwrap_or_default())
-        .bind(req.diagnosis_set.unwrap_or_default())
-        .bind(req.diagnosis_tab.unwrap_or_default())
+        .bind(Json(req.diagnosis_set.unwrap_or_default()))
+        .bind(Json(req.diagnosis_tab.unwrap_or_default()))
         .fetch_one(&mut **tx)
         .await
     }
@@ -613,8 +613,9 @@ impl Question {
                     .push_bind(req.duration.unwrap_or_default())
                     .push_bind(req.edition.clone().unwrap_or_default())
                     .push_bind(req.check_method.clone().unwrap_or_default())
-                    .push_bind(req.diagnosis_set.clone().unwrap_or_default())
-                    .push_bind(req.diagnosis_tab.clone().unwrap_or_default());
+                    .push_bind(req.main_checkpoint.clone().unwrap_or_default())
+                    .push_bind(Json(req.diagnosis_set.clone().unwrap_or_default()))
+                    .push_bind(Json(req.diagnosis_tab.clone().unwrap_or_default()));
             });
 
             query_builder.push(" RETURNING id");
@@ -815,10 +816,13 @@ impl Question {
         qb.build_query_as::<Self>().fetch_all(pool).await
     }
 
-    pub async fn delete_by_id(pool: &PgPool, id: i64) -> Result<u64, sqlx::Error> {
+    pub async fn tx_delete_by_id(
+        tx: &mut Transaction<'_, Postgres>,
+        id: i64,
+    ) -> Result<u64, sqlx::Error> {
         let row = sqlx::query("DELETE FROM question WHERE id = $1")
             .bind(id)
-            .execute(pool)
+            .execute(&mut **tx)
             .await?;
         Ok(row.rows_affected())
     }

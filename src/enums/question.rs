@@ -41,16 +41,14 @@ impl QuestionStatus {
 #[derive(PartialEq, Eq)]
 #[repr(i16)]
 pub enum QuestionRelationType {
-    Similar = 1,  // 变式题
-    Original = 2, // 课本原题, 暂时不需要了
-    Base = 3,     // 母题
+    Similar = 1, // 变式题
+    Base = 3,    // 母题
 }
 
 impl QuestionRelationType {
     pub fn from_i16(code: i16) -> Option<QuestionRelationType> {
         match code {
             1 => Some(QuestionRelationType::Similar),
-            2 => Some(QuestionRelationType::Original),
             3 => Some(QuestionRelationType::Base),
             _ => None,
         }

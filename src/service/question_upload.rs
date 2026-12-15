@@ -172,11 +172,13 @@ async fn single(
         }
 
         let mut children_req: Vec<CreateQuestionReq> = vec![];
-        for child in question_info.children {
-            let child_level = child.level.clone();
+        if let Some(first_child) = question_info.children.first() {
+            let child_level = first_child.level.clone();
             info!("Add child question name: {child_level} begin");
             result.push(format!("添加 {child_level}"));
+        }
 
+        for child in question_info.children {
             let child_req = to_req(
                 child,
                 Some(parent.id),
