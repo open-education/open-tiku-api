@@ -413,7 +413,9 @@ fn parse_question(level: String, markdown: &str) -> Result<RawQuestion, AppError
                         detail.push_str(clean_s);
                         detail.push_str("  \n");
                     }
-                    // 比如表格已被单独解析, 但是也属于加粗的部分
+                    // 诊断表不再该处处理
+                    Section::DiagnosisTab => {}
+                    // 未被处理的部分需要警告提示检查是否需要处理
                     _ => {
                         warn!("Unknown section state: {:?}, clean_s: {}", state, clean_s);
                     }
@@ -520,8 +522,6 @@ pub fn get_questions(content: &str) -> Result<Vec<Question>, AppError> {
     let mut all_questions = Vec::new();
 
     for block in blocks {
-        debug!("block: {}", block);
-
         let subs = get_parent_and_children(&block);
         // 没有母题变式题
         if subs.is_empty() {
@@ -564,6 +564,7 @@ pub fn get_question(content: &str) -> Result<RawQuestion, AppError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::app::log::init_test_logger;
     use crate::util::markdown::{RawQuestion, get_questions};
     use std::fs;
 
@@ -592,6 +593,8 @@ mod tests {
 
     #[test]
     fn test_parse() {
+        init_test_logger();
+
         // 从文件读取md内容
         let content = fs::read_to_string(
             "/home/zhangguangxun/Desktop/有理数母子题集（2道母题＋32道变式）.md",
