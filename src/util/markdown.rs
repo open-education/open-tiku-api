@@ -595,11 +595,8 @@ mod tests {
     fn test_parse() {
         init_test_logger();
 
-        // 从文件读取md内容
-        let content = fs::read_to_string(
-            "/home/zhangguangxun/Desktop/有理数母子题集（2道母题＋32道变式）.md",
-        )
-        .unwrap();
+        // 从文件读取md内容, 本地文件可从该处下载 md 模板文件 http://tiku.test/ops/my/question/upload
+        let content = fs::read_to_string("/home/zhangguangxun/Desktop/有理数母子题集.md").unwrap();
         let all_questions = get_questions(&content);
 
         for (p_idx, parent) in all_questions.unwrap().iter().enumerate() {
