@@ -172,13 +172,9 @@ async fn single(
         }
 
         let mut children_req: Vec<CreateQuestionReq> = vec![];
-        if let Some(first_child) = question_info.children.first() {
-            let child_level = first_child.level.clone();
-            info!("Add child question name: {child_level} begin");
-            result.push(format!("添加 {child_level}"));
-        }
-
         for child in question_info.children {
+            let c_level = child.level.clone();
+            info!("Add child question level name: {c_level} begin");
             let child_req = to_req(
                 child,
                 Some(parent.id),
@@ -191,7 +187,7 @@ async fn single(
             let c_title = child_req.title.clone();
             children_req.push(child_req);
 
-            result.push(format!("添加 {c_title}"));
+            result.push(format!("添加 {c_level}: {c_title}"));
         }
 
         // 得到所有添加的变式题主键列表
