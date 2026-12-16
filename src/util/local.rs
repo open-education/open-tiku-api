@@ -63,12 +63,7 @@ pub fn to_time_ago(dt: Option<DateTime<Utc>>) -> String {
     }
     if secs < DAY {
         let hours = secs / HOUR;
-        let mins = (secs % HOUR) / MINUTE;
-        return if mins == 0 {
-            format!("{hours}小时前")
-        } else {
-            format!("{hours}小时{mins}分钟前")
-        };
+        return format!("{hours}小时前");
     }
     if secs < MONTH {
         return format!("{}天前", ceil_div(secs, DAY));
