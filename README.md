@@ -77,17 +77,15 @@ sudo chmod g+s /var/www/meta
 线上环境的 GLIBC 版本号如下
 
 ```bash
-zhangguangxun@VM-0-4-debian:~/open-tiku-api$ ldd --version
-ldd (Debian GLIBC 2.36-9+deb12u7) 2.36
-Copyright (C) 2022 Free Software Foundation, Inc.
-This is free software; see the source for copying conditions.  There is NO
-warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-Written by Roland McGrath and Ulrich Drepper.
-zhangguangxun@VM-0-4-debian:~/open-tiku-api$ 
+~$ ld -version
+GNU ld (GNU Binutils for Debian) 2.44
+Copyright (C) 2025 Free Software Foundation, Inc.
+This program is free software; you may redistribute it under the terms of
+the GNU General Public License version 3 or (at your option) a later version.
+This program has absolutely no warranty.
 ```
 
-所以本地的 `GLIBC` 版本号如果高过 `2.36` 则编译完成的二进制不能启动成功；此时就需要借助 `.github` 文件夹中的工作流让 `GitHub` 平台帮忙编译, 
-工作流配置的环境是 `ubuntu-22.04` 其实这个版本的系统已经是不维护的状态, 目前暂无升级操作系统的计划, 因此知晓这一步骤即可.
+所以本地的 `GLIBC` 版本号如果高过 `2.44` 则编译完成的二进制不能启动成功；此时就需要借助 `.github` 文件夹中的工作流让 `GitHub` 平台帮忙编译
 
 ### 部署
 
