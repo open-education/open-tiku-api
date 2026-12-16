@@ -79,40 +79,18 @@ pub async fn add(
     req.knowledge_id = Some(path_info.k_id);
     req.knowledge_path = Some(format!("{}/{}/", path_info.k_path, path_info.k_id));
 
-    // 如果是新增课本原题, 母题只能关联一个课本原题, 编辑它自己不需要处理
-    if is_add && relation_type == QuestionRelationType::Original {
+    // 如果是新增变式题, 编辑它自己不需要处理
+    if is_add && relation_type == QuestionRelationType::Similar {
         // 来源题目必须是母题
-        if source_id == 0 {
+        if source_id <= 0 {
             return Err(AppError::param_error(
                 "缺失必要参数: 课本原题必须指定来源母题 ID",
             ));
         }
-
-        // 检查是否是变式题
-        let similar = QuestionRelation::find_base_by_similar_id(db, source_id)
-            .await
-            .map_err(|err| {
-                error!("Failed to find similar by child_id ({source_id}): {err}");
-                AppError::db_error("变式题关系查询失败")
-            })?;
-
-        if similar.is_some() {
-            return Err(AppError::business_error(
-                "关系冲突：只有母题可以关联课本原题",
-            ));
-        }
-
-        let child_ids = QuestionRelation::find_original_by_base_id(db, req_id)
-            .await
-            .map_err(|err| {
-                error!("Failed to find original child ids (req_id: {req_id}): {err}");
-                AppError::db_error("母题查找变式题失败")
-            })?;
-        if child_ids.len() > 1 {
-            return Err(AppError::business_error(
-                "重复关联, 母题只能关联一道课本原题",
-            ));
-        }
+        Question::find_by_id(db, source_id).await.map_err(|err| {
+            error!("question get by id err: {err}");
+            AppError::db_error("该母题不存在")
+        })?;
     }
 
     // 从登录信息中解析出作者
@@ -316,10 +294,26 @@ fn to_list_resp(rows: Vec<Question>, user_map: &HashMap<i64, String>) -> Vec<Que
     list
 }
 
+// 通过变式题主键获取母题详情
+pub async fn base(app_state: &WebAppState, id: i64) -> Result<QuestionInfoResp, AppError> {
+    let db = &app_state.db;
+
+    let base_id = QuestionRelation::find_base_by_similar_id(db, id)
+        .await
+        .map_err(|e| {
+            error!("find question base id: {id} err: {e}");
+            AppError::db_error("查询变式题关联的母题出错")
+        })?
+        .ok_or_else(|| AppError::business_error("该变式题没有关联母题"))?;
+
+    info(app_state, base_id).await
+}
+
 // 变式题题目列表
 pub async fn similar(
     app_state: &WebAppState,
     req: QuestionSimilarListReq,
+    user_info: Option<UserInfo>,
 ) -> Result<QuestionListResp, AppError> {
     let db = &app_state.db;
 
@@ -331,6 +325,10 @@ pub async fn similar(
     let status = if req_source == QuestionPageSource::List {
         Some(QuestionStatus::Published as i16)
     } else {
+        // 非列表页面用户信息必须要登录
+        if user_info.is_none() {
+            return Err(AppError::business_error("非列表页面需要登录方可访问"));
+        }
         req.status
     };
 
@@ -400,15 +398,53 @@ pub async fn delete(
     if has_question.author_id != user_info.user_id {
         return Err(AppError::permission_denied("只允许删除自己的题目"));
     }
-
     // 只有草稿的题目可以删除
     if has_question.status != QuestionStatus::Draft as i16 {
         return Err(AppError::business_error("只允许删除草稿中的题目"));
     }
+    // 存在变式题时不能删除母题
+    if has_question.relation_type == QuestionRelationType::Base as i16 {
+        let similar_ids = QuestionRelation::find_similar_by_base_id(db, req.id)
+            .await
+            .map_err(|err| {
+                error!("Failed to find similar base id: {err}");
+                AppError::db_error("通过母题寻找变式题出错")
+            })?;
+        if !similar_ids.is_empty() {
+            return Err(AppError::business_error("该母题关联了其它变式题不能删除"));
+        }
+    }
 
-    let rows = Question::delete_by_id(db, req.id).await.map_err(|err| {
-        error!("question delete by id err: {err}");
-        AppError::db_error("题目删除失败")
+    // 这部分更新使用事务
+    let mut tx = app_state.db.begin().await.map_err(|e| {
+        error!("Error beginning transaction: {e}");
+        AppError::db_error("启动事务失败")
+    })?;
+
+    // 如果是变式题需要删除关联关系
+    if has_question.relation_type == QuestionRelationType::Similar as i16 {
+        QuestionRelation::tx_delete_by_child_id(&mut tx, req.id)
+            .await
+            .map_err(|err| {
+                error!(
+                    "Delete question relation by similar id {} err: {err}",
+                    req.id
+                );
+                AppError::db_error("删除变式题关联关系失败")
+            })?;
+    }
+
+    // 删除题目
+    let rows = Question::tx_delete_by_id(&mut tx, req.id)
+        .await
+        .map_err(|err| {
+            error!("question delete by id err: {err}");
+            AppError::db_error("题目删除失败")
+        })?;
+
+    tx.commit().await.map_err(|e| {
+        error!("Error committing transaction: {e}");
+        AppError::db_error("提交事务失败")
     })?;
 
     Ok(rows > 0)

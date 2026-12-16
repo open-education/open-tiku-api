@@ -110,7 +110,7 @@ sh deploy.sh start -v v0.0.1-beta
 
 ```bash
 # 生成私钥 PKCS#8 格式
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out private_key.pem
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out private_key.pem
 ```
 
 ```bash

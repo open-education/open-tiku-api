@@ -173,10 +173,8 @@ async fn single(
 
         let mut children_req: Vec<CreateQuestionReq> = vec![];
         for child in question_info.children {
-            let child_level = child.level.clone();
-            info!("Add child question name: {child_level} begin");
-            result.push(format!("添加 {child_level}"));
-
+            let c_level = child.level.clone();
+            info!("Add child question level name: {c_level} begin");
             let child_req = to_req(
                 child,
                 Some(parent.id),
@@ -189,7 +187,7 @@ async fn single(
             let c_title = child_req.title.clone();
             children_req.push(child_req);
 
-            result.push(format!("添加 {c_title}"));
+            result.push(format!("添加 {c_level}: {c_title}"));
         }
 
         // 得到所有添加的变式题主键列表
@@ -360,6 +358,14 @@ fn get_difficulty_level(val: &str) -> Decimal {
     }
 }
 
+fn get_duration(val: &str) -> i16 {
+    val.trim_start_matches(|c: char| !c.is_ascii_digit())
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_default()
+}
+
 // 通过 markdown 文档文本内容转为请求体
 fn to_req(
     raw: RawQuestion,
@@ -406,6 +412,11 @@ fn to_req(
 
     let req = CreateQuestionReq {
         id: None,
+        qid: Some(raw.id),
+        code: Some(raw.code),
+        role_desc: Some(raw.role),
+        duration: Some(get_duration(&raw.duration)),
+        edition: Some(raw.edition),
         question_cate_id: task_info.question_cate_id as i32,
         chapter_id: Some(task_info.chapter_id),
         chapter_path: Some(format!(
@@ -425,6 +436,8 @@ fn to_req(
         level_id: get_level_id(&raw.level, dict_map)?,
         scene_ids: Some(scene_ids),
         mistake_tip_ids: Some(mistake_tip_ids),
+        main_checkpoint: Some(raw.main_checkpoint),
+        diagnosis_set: Some(Json(raw.diagnosis_set)),
         author_id: Some(task_info.author_id),
         source: String::from("题目上传"),
         original_name: String::new(),
@@ -438,6 +451,9 @@ fn to_req(
         options_layout: Some(1),
         answer: Some(raw.answer),
         knowledge: Some(raw.knowledge.join(", ")),
+        diagnosis_tab: Some(Json(
+            raw.diagnosis_tab.into_iter().map(Into::into).collect(),
+        )),
         analysis: Some(Json(Content {
             content: raw.analysis,
             images: None,
@@ -449,6 +465,7 @@ fn to_req(
         steps: None,
         remark: None,
         remark_ext: Some(String::from("批量题目上传")),
+        check_method: None,
     };
 
     Ok(req)
@@ -522,6 +539,11 @@ pub async fn parse_question_snippet(
 
     Ok(CreateQuestionReq {
         id: None,
+        qid: Some(raw.id),
+        code: Some(raw.code),
+        role_desc: Some(raw.role),
+        duration: Some(get_duration(&raw.duration)),
+        edition: Some(raw.edition),
         question_cate_id: 0,
         chapter_id: None,
         chapter_path: None,
@@ -535,6 +557,8 @@ pub async fn parse_question_snippet(
         level_id: 0,
         scene_ids: Some(scene_ids),
         mistake_tip_ids: Some(mistake_tip_ids),
+        main_checkpoint: Some(raw.main_checkpoint),
+        diagnosis_set: Some(Json(raw.diagnosis_set)),
         author_id: None,
         source: String::new(),
         original_name: String::new(),
@@ -548,6 +572,9 @@ pub async fn parse_question_snippet(
         options_layout: Some(1),
         answer: Some(raw.answer),
         knowledge: Some(raw.knowledge.join(", ")),
+        diagnosis_tab: Some(Json(
+            raw.diagnosis_tab.into_iter().map(Into::into).collect(),
+        )),
         analysis: Some(Json(Content {
             content: raw.analysis,
             images: None,
@@ -559,5 +586,6 @@ pub async fn parse_question_snippet(
         steps: None,
         remark: None,
         remark_ext: Some(String::from("文本片段解析")),
+        check_method: None,
     })
 }

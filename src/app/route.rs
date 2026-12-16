@@ -2,7 +2,7 @@ use actix_web::web;
 
 use crate::api::{
     callback, chapter_knowledge, city, class, class_student, custom, edit, file, homework,
-    other_dict, paper, question, question_cate, stat, task, test, text, textbook, user,
+    other_dict, paper, question, question_cate, report, stat, task, test, text, textbook, user,
 };
 
 // web 服务路由配置
@@ -21,6 +21,7 @@ pub fn question(cfg: &mut web::ServiceConfig) {
     cfg.service(question::add)
         .service(question::info)
         .service(question::list)
+        .service(question::base)
         .service(question::similar)
         .service(question::delete)
         .service(question::count)
@@ -31,7 +32,8 @@ pub fn question(cfg: &mut web::ServiceConfig) {
 // 编辑问题, 考虑到冲突将其拆分到尽可能小的片段
 pub fn edit(cfg: &mut web::ServiceConfig) {
     cfg.service(edit::question_status)
-        .service(edit::paper_status);
+        .service(edit::paper_status)
+        .service(edit::report_status);
 }
 
 // 教材菜单
@@ -133,4 +135,8 @@ pub fn custom(cfg: &mut web::ServiceConfig) {
 
 pub fn city(cfg: &mut web::ServiceConfig) {
     cfg.service(city::list);
+}
+
+pub fn report(cfg: &mut web::ServiceConfig) {
+    cfg.service(report::add).service(report::list);
 }

@@ -1,6 +1,6 @@
 use crate::enums::question::QuestionRelationType;
 use chrono::{DateTime, Utc};
-use sqlx::{FromRow, PgPool, QueryBuilder, Transaction};
+use sqlx::{FromRow, PgPool, Postgres, QueryBuilder, Transaction};
 
 // 题目关联关系
 
@@ -66,11 +66,12 @@ impl QuestionRelation {
         query_builder.push(" ON CONFLICT (question_id, child_id) DO NOTHING");
 
         query_builder.build().execute(&mut **tx).await?;
+
         Ok(())
     }
 
     // 通过母题标识查找变式题标识
-    pub async fn find_original_by_base_id(pool: &PgPool, id: i64) -> Result<Vec<i64>, sqlx::Error> {
+    pub async fn find_similar_by_base_id(pool: &PgPool, id: i64) -> Result<Vec<i64>, sqlx::Error> {
         sqlx::query_scalar::<_, i64>(
             r"
             SELECT child_id
@@ -79,7 +80,7 @@ impl QuestionRelation {
             ",
         )
         .bind(id)
-        .bind(QuestionRelationType::Original as i16)
+        .bind(QuestionRelationType::Similar as i16)
         .fetch_all(pool)
         .await
     }
@@ -100,5 +101,16 @@ impl QuestionRelation {
         .bind(QuestionRelationType::Similar as i16)
         .fetch_optional(pool)
         .await
+    }
+
+    pub async fn tx_delete_by_child_id(
+        tx: &mut Transaction<'_, Postgres>,
+        id: i64,
+    ) -> Result<u64, sqlx::Error> {
+        let row = sqlx::query("DELETE FROM question_relation WHERE child_id = $1")
+            .bind(id)
+            .execute(&mut **tx)
+            .await?;
+        Ok(row.rows_affected())
     }
 }

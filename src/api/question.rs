@@ -38,12 +38,22 @@ pub async fn list(
     ApiResponse::response(question::list(&app_state, req.into_inner(), user_info).await)
 }
 
+// 通过变式题获取母题
+#[get("/base/{id}")]
+pub async fn base(
+    app_state: web::Data<WebAppState>,
+    path: web::Path<(i64,)>,
+) -> ApiResponse<QuestionInfoResp> {
+    ApiResponse::response(question::base(&app_state, path.into_inner().0).await)
+}
+
 #[post("/similar")]
 pub async fn similar(
     app_state: web::Data<WebAppState>,
     req: web::Json<QuestionSimilarListReq>,
+    user_info: Option<UserInfo>,
 ) -> ApiResponse<QuestionListResp> {
-    ApiResponse::response(question::similar(&app_state, req.into_inner()).await)
+    ApiResponse::response(question::similar(&app_state, req.into_inner(), user_info).await)
 }
 
 #[post("/delete")]

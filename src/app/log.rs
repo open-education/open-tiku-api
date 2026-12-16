@@ -45,3 +45,25 @@ pub fn init_logger(file_name: &str) -> WorkerGuard {
 
     guard
 }
+
+// 单元测试需要 debug 等日志使用该方法
+#[cfg(test)]
+pub fn init_test_logger() {
+    use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
+
+    // 开启 debug 级别
+    let env_filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("debug,sqlx=debug"));
+
+    // 使用 with_test_writer()，让 cargo test 能正常捕获并控制日志输出
+    let fmt_layer = fmt::layer()
+        .with_test_writer()
+        .with_target(true)
+        .with_line_number(true);
+
+    // 因为多个测试函数会并发执行，重复调用 init() 会导致 panic，try_init() 会安全地忽略后续初始化
+    let _ = tracing_subscriber::registry()
+        .with(env_filter)
+        .with(fmt_layer)
+        .try_init();
+}

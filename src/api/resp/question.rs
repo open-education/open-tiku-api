@@ -1,4 +1,4 @@
-use crate::model::question::{Content, CountQuestion, Question, QuestionOption, Step};
+use crate::model::question::{Content, CountQuestion, Diagnosis, Question, QuestionOption, Step};
 use crate::util::local::to_local_datetime;
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -9,6 +9,10 @@ use sqlx::types::Json;
 #[serde(rename_all = "camelCase")]
 pub struct QuestionBaseResp {
     pub id: i64,
+    pub qid: Option<String>,                            // 题目标识
+    pub code: Option<String>,                           // 题目码
+    pub duration: Option<i16>,                          // 耗时
+    pub edition: Option<String>,                        // 版本
     pub question_cate_id: i32,                          // 题型主键
     pub chapter_id: i32,                                // 末级章节标识
     pub chapter_path: String,                           // 末级章节完整父路径
@@ -56,7 +60,13 @@ pub struct QuestionBaseResp {
 
 // 其它额外信息, 后续非列表字段再这里补充
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct QuestionExtraInfoResp {
+    pub role_desc: Option<String>,                   // 题目角色
+    pub check_method: Option<String>,                // 判题方法
+    pub main_checkpoint: Option<String>,             // 主卡点
+    pub diagnosis_set: Option<Json<Vec<String>>>,    // 诊断卡点集
+    pub diagnosis_tab: Option<Json<Vec<Diagnosis>>>, // 诊断表
     pub answer: Option<String>,
     pub knowledge: Option<String>,
     pub analysis: Option<Json<Content>>,
@@ -78,6 +88,10 @@ impl From<(Question, String, String)> for QuestionInfoResp {
         Self {
             base_info: QuestionBaseResp {
                 id: raw.0.id,
+                qid: raw.0.qid,
+                code: raw.0.code,
+                duration: raw.0.duration,
+                edition: raw.0.edition,
                 question_cate_id: raw.0.question_cate_id,
                 chapter_id: raw.0.chapter_id,
                 chapter_path: raw.0.chapter_path,
@@ -111,6 +125,11 @@ impl From<(Question, String, String)> for QuestionInfoResp {
                 updated_at: to_local_datetime(Some(raw.0.updated_at)),
             },
             extra_info: QuestionExtraInfoResp {
+                role_desc: raw.0.role_desc,
+                check_method: raw.0.check_method,
+                main_checkpoint: raw.0.main_checkpoint,
+                diagnosis_set: raw.0.diagnosis_set,
+                diagnosis_tab: raw.0.diagnosis_tab,
                 answer: raw.0.answer,
                 knowledge: raw.0.knowledge,
                 analysis: raw.0.analysis,

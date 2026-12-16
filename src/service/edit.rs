@@ -2,14 +2,15 @@ use crate::api::req::edit::CommonEditStatusReq;
 use crate::app::conf::WebAppState;
 use crate::enums::paper::PaperStatus;
 use crate::enums::question::QuestionStatus;
+use crate::enums::report::ReportStatus;
 use crate::middleware::user::TeacherUserInfo;
 use crate::model::paper::{Paper, UpdatePaperReq};
 use crate::model::question::{Question, UpdateQuestionReq};
+use crate::model::report::{Report, UpdateReportReq};
 use crate::service::stat;
 use crate::util::error::AppError;
 use chrono::Utc;
 use tracing::error;
-
 // 审核等逻辑是不管什么状态都属于审核, 所以记录了审核相关的信息
 
 // 更新题目状态
@@ -94,7 +95,7 @@ pub async fn paper_status(
     let paper = Paper::find_by_id(db, req.id)
         .await
         .map_err(|e| {
-            error!("Select paper id: {} err: {e}", req.id);
+            error!("Edit select paper id: {} err: {e}", req.id);
             AppError::db_error("查询试卷失败")
         })?
         .ok_or_else(|| AppError::not_found("试卷不存在"))?;
@@ -125,8 +126,48 @@ pub async fn paper_status(
     let rows_affected = Paper::update_status_by_id(db, update_req)
         .await
         .map_err(|e| {
-            error!("Update status by id: {} err: {e}", req.id);
+            error!("Update paper status by id: {} err: {e}", req.id);
             AppError::db_error("更新试卷失败")
+        })?;
+
+    Ok(rows_affected > 0)
+}
+
+// 更新投诉状态
+pub async fn report_status(
+    app_state: &WebAppState,
+    req: CommonEditStatusReq,
+    user_info: TeacherUserInfo,
+) -> Result<bool, AppError> {
+    if req.id <= 0 {
+        return Err(AppError::param_error("投诉标识不存在"));
+    }
+
+    ReportStatus::from_i16(req.status).ok_or_else(|| AppError::param_error("不支持的状态变更"))?;
+
+    let db = &app_state.db;
+
+    let raw = Report::find_by_id(db, req.id).await.map_err(|e| {
+        error!("Edit select report id: {} err: {e}", req.id);
+        AppError::db_error("查询投诉失败")
+    })?;
+    if raw.status != ReportStatus::Pending as i16 {
+        return Err(AppError::permission_denied("只有待审核的投诉才需要审核"));
+    }
+
+    let update_req: UpdateReportReq = UpdateReportReq {
+        id: req.id,
+        status: req.status,
+        approve_id: user_info.0.user_id,
+        reject_reason: req.reject_reason,
+        remark: req.remark,
+        approve_at: Some(Utc::now()),
+    };
+    let rows_affected = Report::update_status_by_id(db, update_req)
+        .await
+        .map_err(|e| {
+            error!("Update report status by id: {} err: {e}", req.id);
+            AppError::db_error("更新投诉失败")
         })?;
 
     Ok(rows_affected > 0)
